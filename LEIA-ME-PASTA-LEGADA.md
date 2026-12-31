@@ -6,6 +6,6 @@ Este diretório (`edpersonalmeida`, com **p** a mais: ed-**person**-almeida) é 
 Git: https://github.com/EdersonProgramador/edpersonalmeida
 
 - **Site (Vercel):** https://edpersonalmeida.vercel.app  
-- **API (Render):** https://edpersonalmeida.onrender.com  
+- **API (Render):** https://edersonalmeida.onrender.com  
 
 Abra a pasta **edpersonalmeida** no Cursor e rode `npm install` / `npm run dev`.

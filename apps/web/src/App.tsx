@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Analytics } from "@/components/Analytics";
@@ -9,14 +10,28 @@ import { CategoriesPage } from "@/pages/CategoriesPage";
 import { CategoryPage } from "@/pages/CategoryPage";
 import { HomePage } from "@/pages/HomePage";
 import { PostPage } from "@/pages/PostPage";
-import { AdminCategoriesPage } from "@/pages/admin/AdminCategoriesPage";
-import { AdminDashboard } from "@/pages/admin/AdminDashboard";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { AdminLoginPage } from "@/pages/admin/AdminLoginPage";
-import { AdminPostEditPage } from "@/pages/admin/AdminPostEditPage";
-import { AdminPostsPage } from "@/pages/admin/AdminPostsPage";
-import { AdminProfilePage } from "@/pages/admin/AdminProfilePage";
-import { AdminSettingsPage } from "@/pages/admin/AdminSettingsPage";
+
+// Admin (e o editor TipTap) fora do bundle inicial do site público.
+const AdminCategoriesPage = lazy(() =>
+  import("@/pages/admin/AdminCategoriesPage").then((m) => ({ default: m.AdminCategoriesPage })),
+);
+const AdminDashboard = lazy(() =>
+  import("@/pages/admin/AdminDashboard").then((m) => ({ default: m.AdminDashboard })),
+);
+const AdminPostEditPage = lazy(() =>
+  import("@/pages/admin/AdminPostEditPage").then((m) => ({ default: m.AdminPostEditPage })),
+);
+const AdminPostsPage = lazy(() =>
+  import("@/pages/admin/AdminPostsPage").then((m) => ({ default: m.AdminPostsPage })),
+);
+const AdminProfilePage = lazy(() =>
+  import("@/pages/admin/AdminProfilePage").then((m) => ({ default: m.AdminProfilePage })),
+);
+const AdminSettingsPage = lazy(() =>
+  import("@/pages/admin/AdminSettingsPage").then((m) => ({ default: m.AdminSettingsPage })),
+);
 
 function PublicShell() {
   const settingsQ = useQuery({ queryKey: ["settings"], queryFn: api.publicSettings });
@@ -42,6 +57,7 @@ function PublicShell() {
         <Route path="/categoria/:slug" element={<CategoryPage />} />
         <Route path="/categoria/:slug/:subslug" element={<CategoryPage />} />
         <Route path="/artigo/:slug" element={<PostPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <SiteFooter settings={settings} />
       <Analytics settings={settings} />
@@ -55,16 +71,23 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/admin/login" element={<AdminLoginPage />} />
-          <Route path="/admin" element={<AdminLayout />}>
+          <Route
+            path="/admin"
+            element={
+              <Suspense fallback={null}>
+                <AdminLayout />
+              </Suspense>
+            }
+          >
             <Route index element={<AdminDashboard />} />
             <Route path="publicacoes" element={<AdminPostsPage />} />
             <Route path="publicacoes/:id" element={<AdminPostEditPage />} />
             <Route path="categorias" element={<AdminCategoriesPage />} />
             <Route path="configuracoes" element={<AdminSettingsPage />} />
             <Route path="perfil" element={<AdminProfilePage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
           <Route path="/*" element={<PublicShell />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

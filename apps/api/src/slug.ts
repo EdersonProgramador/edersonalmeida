@@ -8,7 +8,7 @@ export async function uniqueSlug(
   base: string,
   exists: (slug: string) => Promise<boolean>,
 ): Promise<string> {
-  let slug = toSlug(base);
+  let slug = toSlug(base) || "item";
   if (!(await exists(slug))) return slug;
   let n = 2;
   while (await exists(`${slug}-${n}`)) n++;
