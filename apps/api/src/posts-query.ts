@@ -5,7 +5,6 @@ export const authorSelect = {
   name: true,
   avatarUrl: true,
   jobTitle: true,
-  oabNumber: true,
 } as const;
 
 export type PostAuthor = Prisma.UserGetPayload<{ select: typeof authorSelect }>;
@@ -19,7 +18,6 @@ const fallbackAuthor = (authorId: string): PostAuthor => ({
   name: "Autor",
   avatarUrl: null,
   jobTitle: null,
-  oabNumber: null,
 });
 
 export async function attachAuthorsToPosts<

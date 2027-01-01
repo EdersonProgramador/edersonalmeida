@@ -88,7 +88,6 @@ export function PostPage() {
 
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-paper/80 px-4 py-3 text-sm text-muted">
           <span className="font-semibold text-ink">{post.author.name}</span>
-          {post.author.oabNumber ? <span>OAB {post.author.oabNumber}</span> : null}
           {post.publishedAt ? <span>{new Date(post.publishedAt).toLocaleDateString("pt-BR", { dateStyle: "long" })}</span> : null}
           {post.readingMinutes ? <span>{post.readingMinutes} min de leitura</span> : null}
           <span className="text-xs uppercase tracking-wide">{catLabel}</span>

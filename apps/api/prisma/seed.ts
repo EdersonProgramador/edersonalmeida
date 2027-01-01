@@ -7,8 +7,13 @@ import { SITE_BRANDING } from "../src/siteBranding.js";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = (process.env.ADMIN_EMAIL ?? "admin@ederson.local").toLowerCase();
-  const password = process.env.ADMIN_PASSWORD ?? "admin123";
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error(
+      "Defina ADMIN_EMAIL e ADMIN_PASSWORD no ambiente antes de rodar o seed (sem valores padrão).",
+    );
+  }
 
   const admin = await prisma.user.upsert({
     where: { email },
