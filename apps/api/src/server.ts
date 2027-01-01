@@ -44,7 +44,10 @@ function resolveUploadRoot() {
 const uploadRoot = resolveUploadRoot();
 
 await app.register(cors, {
-  origin: [env.WEB_ORIGIN, "http://localhost:5173", "http://localhost:5175", /\.vercel\.app$/],
+  origin:
+    env.NODE_ENV === "production"
+      ? [env.WEB_ORIGIN]
+      : [env.WEB_ORIGIN, "http://localhost:5173", "http://localhost:5175"],
   credentials: true,
 });
 await app.register(jwt, { secret: env.JWT_SECRET });
@@ -252,7 +255,7 @@ app.get("/public/robots.txt", async (_req, reply) => {
   const base = env.WEB_ORIGIN.replace(/\/$/, "");
   reply
     .type("text/plain")
-    .send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${base}/public/sitemap.xml\n`);
+    .send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${base}/sitemap.xml\n`);
 });
 
 app.post("/admin/uploads", { preHandler: authenticate }, async (request, reply) => {
@@ -612,7 +615,7 @@ async function ensureBootstrapUser() {
       passwordHash: await bcrypt.hash(env.ADMIN_PASSWORD, 12),
       name: "Administrador",
       role: "ADMIN",
-      jobTitle: "Advogado",
+      jobTitle: "Estudante de Direito",
     },
   });
 }

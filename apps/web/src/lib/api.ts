@@ -172,7 +172,7 @@ export type Post = {
   noIndex: boolean;
   categoryId: string;
   category: Category & { parent?: Category | null };
-  author: Pick<User, "id" | "name" | "avatarUrl" | "jobTitle" | "oabNumber">;
+  author: Pick<User, "id" | "name" | "avatarUrl" | "jobTitle">;
   createdAt?: string;
   updatedAt?: string;
 };

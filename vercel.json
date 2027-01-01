@@ -115,6 +115,14 @@
       "destination": "https://edersonalmeida.onrender.com/public/robots.txt"
     },
     {
+      "source": "/robots.txt",
+      "destination": "https://edersonalmeida.onrender.com/public/robots.txt"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://edersonalmeida.onrender.com/public/sitemap.xml"
+    },
+    {
       "source": "/:path*",
       "destination": "/index.html"
     }

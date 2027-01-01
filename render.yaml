@@ -1,7 +1,7 @@
 # Blueprint Render — https://render.com/docs/blueprint-spec
 services:
   - type: web
-    name: edpersonalmeida
+    name: edersonalmeida
     runtime: node
     plan: free
     buildCommand: npm ci && RENDER=true npm run build -w @edpersonalmeida/api
@@ -21,3 +21,7 @@ services:
         value: https://edpersonalmeida.vercel.app
       - key: RENDER
         value: "true"
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
