@@ -11,6 +11,7 @@ export function resolvePublishedAt(input: {
   publishedAt?: Date | null;
   scheduledFor?: Date | null;
 }): Date | null {
+  if (input.status === "SCHEDULED") return input.scheduledFor ?? input.publishedAt ?? null;
   if (input.status !== "PUBLISHED") return input.publishedAt ?? null;
   if (input.publishedAt) return input.publishedAt;
   if (input.scheduledFor && input.scheduledFor <= new Date()) return input.scheduledFor;

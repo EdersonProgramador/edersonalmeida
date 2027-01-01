@@ -96,7 +96,7 @@ export default defineConfig({
     port: 5175,
     proxy: {
       "/auth": "http://localhost:3333",
-      "/admin": "http://localhost:3333",
+      "^/admin/(stats|settings|posts|categories|uploads)(/.*)?$": "http://localhost:3333",
       "/public": "http://localhost:3333",
       "/uploads": "http://localhost:3333",
       "/health": "http://localhost:3333",

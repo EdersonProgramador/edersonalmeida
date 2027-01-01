@@ -5,12 +5,13 @@ import fastifyStatic from "@fastify/static";
 import bcrypt from "bcryptjs";
 import Fastify from "fastify";
 import { mkdirSync, createWriteStream } from "node:fs";
+import { unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { PostStatus, PostType, Prisma } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { env } from "./env.js";
 import { prisma } from "./prisma.js";
 import { sanitizeHtmlContent } from "./sanitize.js";
@@ -52,14 +53,36 @@ await app.register(cors, {
 });
 await app.register(jwt, { secret: env.JWT_SECRET });
 await app.register(multipart, { limits: { fileSize: 5_000_000 } });
-await app.register(fastifyStatic, { root: uploadRoot, prefix: "/uploads/", decorateReply: false });
+await app.register(fastifyStatic, {
+  root: uploadRoot,
+  prefix: "/uploads/",
+  decorateReply: false,
+  setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+});
 registerAuth(app);
+
+// Erros de validação/Prisma viram respostas HTTP corretas em vez de 500 genérico.
+app.setErrorHandler((error, request, reply) => {
+  if (error instanceof z.ZodError) {
+    return reply.code(400).send({ error: "Dados inválidos", details: error.flatten().fieldErrors });
+  }
+  const code = (error as { code?: string }).code;
+  if (code === "P2002") return reply.code(409).send({ error: "Registro já existe (valor duplicado)" });
+  if (code === "P2003") return reply.code(400).send({ error: "Referência inválida" });
+  if (code === "P2025") return reply.code(404).send({ error: "Não encontrado" });
+  const status = (error as { statusCode?: number }).statusCode;
+  if (status && status < 500) return reply.code(status).send({ error: error.message });
+  request.log.error(error);
+  return reply.code(500).send({ error: "Erro interno" });
+});
 
 function publicPostWhere(now = new Date()): Prisma.PostWhereInput {
   return {
-    status: "PUBLISHED",
-    OR: [{ publishedAt: { lte: now } }, { publishedAt: null }],
     noIndex: false,
+    OR: [
+      { status: "PUBLISHED", OR: [{ publishedAt: { lte: now } }, { publishedAt: null }] },
+      { status: "SCHEDULED", scheduledFor: { lte: now } },
+    ],
   };
 }
 
@@ -158,12 +181,16 @@ app.get("/public/categories", async () => {
 app.get("/public/posts", async (request) => {
   const q = z
     .object({
-      page: z.coerce.number().min(1).default(1),
-      category: z.string().optional(),
-      subcategory: z.string().optional(),
-      type: z.string().optional(),
-      featured: z.coerce.boolean().optional(),
-      q: z.string().optional(),
+      page: z.coerce.number().int().min(1).max(1000).default(1),
+      category: z.string().max(120).optional(),
+      subcategory: z.string().max(120).optional(),
+      type: z.enum(["ARTIGO", "MATERIAL", "AULA", "PALESTRA", "PODCAST", "OUTRO"]).optional(),
+      // z.coerce.boolean() transforma "false" em true; parse explicito.
+      featured: z
+        .enum(["true", "false"])
+        .transform((v) => v === "true")
+        .optional(),
+      q: z.string().max(120).optional(),
     })
     .parse(request.query);
 
@@ -182,7 +209,7 @@ app.get("/public/posts", async (request) => {
   const where: Prisma.PostWhereInput = {
     ...publicPostWhere(),
     ...categoryFilter,
-    ...(q.type ? { type: q.type as PostType } : {}),
+    ...(q.type ? { type: q.type } : {}),
     ...(q.featured ? { featured: true } : {}),
     ...(q.q
       ? {
@@ -267,7 +294,16 @@ app.post("/admin/uploads", { preHandler: authenticate }, async (request, reply) 
   }
   const name = `${randomUUID()}${ext}`;
   const dest = join(uploadRoot, name);
-  await pipeline(file.file, createWriteStream(dest));
+  try {
+    await pipeline(file.file, createWriteStream(dest));
+  } catch (err) {
+    await unlink(dest).catch(() => undefined);
+    throw err;
+  }
+  if (file.file.truncated) {
+    await unlink(dest).catch(() => undefined);
+    return reply.code(413).send({ error: "Arquivo maior que 5 MB" });
+  }
   return { url: `/uploads/${name}` };
 });
 
@@ -294,11 +330,14 @@ const postBodySchema = z.object({
 
 app.get("/admin/posts", { preHandler: authenticate }, async (request) => {
   const q = z
-    .object({ status: z.string().optional(), q: z.string().optional() })
+    .object({
+      status: z.enum(["DRAFT", "REVIEW", "SCHEDULED", "PUBLISHED", "ARCHIVED"]).optional(),
+      q: z.string().max(120).optional(),
+    })
     .parse(request.query);
   const rows = await prisma.post.findMany({
     where: {
-      ...(q.status ? { status: q.status as PostStatus } : {}),
+      ...(q.status ? { status: q.status } : {}),
       ...(q.q
         ? { OR: [{ title: { contains: q.q, mode: "insensitive" } }, { slug: { contains: q.q, mode: "insensitive" } }] }
         : {}),
@@ -319,9 +358,9 @@ app.get("/admin/posts/:id", { preHandler: authenticate }, async (request, reply)
 
 app.post("/admin/posts", { preHandler: authenticate }, async (request) => {
   const body = postBodySchema.parse(request.body);
-  const slug = body.slug?.trim()
-    ? toSlug(body.slug)
-    : await uniqueSlug(body.title, async (s) => Boolean(await prisma.post.findUnique({ where: { slug: s } })));
+  const slug = await uniqueSlug(body.slug?.trim() || body.title, async (s) =>
+    Boolean(await prisma.post.findUnique({ where: { slug: s } })),
+  );
   const status = body.status ?? "DRAFT";
   const content =
     body.contentFormat === "HTML" || !body.contentFormat
@@ -366,10 +405,10 @@ app.patch("/admin/posts/:id", { preHandler: authenticate }, async (request, repl
   const existing = await prisma.post.findUnique({ where: { id } });
   if (!existing) return reply.code(404).send({ error: "Não encontrado" });
 
+  // Slug só muda se vier explicitamente; trocar o título não quebra a URL.
   let slug = existing.slug;
-  if (body.slug) slug = toSlug(body.slug);
-  else if (body.title) {
-    slug = await uniqueSlug(body.title, async (s) => {
+  if (body.slug?.trim()) {
+    slug = await uniqueSlug(body.slug, async (s) => {
       const other = await prisma.post.findUnique({ where: { slug: s } });
       return Boolean(other && other.id !== id);
     });
@@ -456,13 +495,13 @@ app.get("/admin/categories", { preHandler: authenticate }, async () => {
 
 app.post("/admin/categories", { preHandler: authenticate }, async (request) => {
   const body = categorySchema.parse(request.body);
-  const slug =
-    body.slug?.trim() ||
-    (await uniqueSlug(body.name, async (s) => Boolean(await prisma.category.findUnique({ where: { slug: s } }))));
+  const slug = await uniqueSlug(body.slug?.trim() || body.name, async (s) =>
+    Boolean(await prisma.category.findUnique({ where: { slug: s } })),
+  );
   return prisma.category.create({
     data: {
       name: body.name,
-      slug: toSlug(slug),
+      slug,
       description: body.description,
       icon: body.icon,
       accentColor: body.accentColor,
@@ -476,11 +515,17 @@ app.patch("/admin/categories/:id", { preHandler: authenticate }, async (request,
   const { id } = z.object({ id: z.string() }).parse(request.params);
   const body = categorySchema.partial().parse(request.body);
   if (body.parentId === id) return reply.code(400).send({ error: "Categoria não pode ser pai de si mesma" });
+  const slug = body.slug?.trim()
+    ? await uniqueSlug(body.slug, async (s) => {
+        const other = await prisma.category.findUnique({ where: { slug: s } });
+        return Boolean(other && other.id !== id);
+      })
+    : undefined;
   return prisma.category.update({
     where: { id },
     data: {
       name: body.name,
-      slug: body.slug ? toSlug(body.slug) : undefined,
+      slug,
       description: body.description,
       icon: body.icon,
       accentColor: body.accentColor,
